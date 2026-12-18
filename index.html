@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Bounce Tales</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #121a33;
+    --key: #243055;
+    --key-hi: #3d5bd9;
+    --key-text: #e8ecff;
+    --accent: #ffb020;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--bg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--key-text);
+    overscroll-behavior: none; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  #app {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: radial-gradient(120% 80% at 50% 0%, #1a2550 0%, var(--bg) 70%);
+  }
+  #screen-area {
+    position: relative; flex: 1 1 auto; min-height: 0; min-width: 0;
+    display: flex; align-items: center; justify-content: center; padding: 6px;
+  }
+  #display {
+    background: #000; image-rendering: pixelated; outline: none; border-radius: 4px;
+    box-shadow: 0 0 0 2px #000, 0 8px 30px rgba(0,0,0,.6);
+    touch-action: none;
+  }
+  #loading {
+    max-width: 85%; text-align: center; font-size: 1.05rem; line-height: 1.4; color: #b9c3ee;
+  }
+  #loading:not(.error)::after {
+    content: ""; display: block; width: 36px; height: 36px; margin: 16px auto 0;
+    border: 4px solid #2c3a70; border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  #loading.error { color: #ff9b9b; font-size: .95rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #fs {
+    position: absolute; top: 8px; right: 8px; width: 38px; height: 38px; padding: 0;
+    border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff;
+    font-size: 20px; line-height: 38px; display: none;
+  }
+  body.playing #fs.supported { display: block; }
+
+  /* ---- touch controls ---- */
+  #controls { display: none; }
+  body.touch #controls { display: flex; }
+  .keypad-part { flex: 1 1 0; padding: 10px; display: grid; gap: 10px; min-width: 0; }
+  .key {
+    border: 0; border-radius: 16px; background: var(--key); color: var(--key-text);
+    font: 700 1.7rem/1 system-ui, sans-serif; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 0 #0a0f22, inset 0 1px 0 rgba(255,255,255,.12);
+    touch-action: none; transition: transform .04s, background .04s;
+  }
+  .key.active { background: var(--key-hi); transform: translateY(2px) scale(.97); box-shadow: 0 1px 0 #0a0f22; }
+  .key small { font-size: .62rem; font-weight: 600; letter-spacing: .06em; opacity: .75; margin-left: 4px; }
+  .key.soft { font-size: .95rem; background: #1a2342; }
+  .key.ok { background: #7a4d0b; font-size: 1.15rem; }
+  .key.ok.active { background: var(--accent); color: #000; }
+  .key.jump { background: #1f6b4a; }
+  .key.jump.active { background: #2fcf8a; color: #000; }
+
+  #pad-left  { grid-template: 0.55fr 1.6fr / 1fr 1fr; grid-template-areas: "soft soft" "left right"; }
+  #pad-right { grid-template: 0.55fr 1.1fr 0.9fr / 1fr 1fr; grid-template-areas: "soft menu" "up up" "ok down"; }
+  [data-key=F1] { grid-area: soft; } [data-key=F2] { grid-area: soft; }
+  [data-key=Escape] { grid-area: menu; font-size: .8rem; background: #1a2342; }
+  [data-key=ArrowLeft] { grid-area: left; } [data-key=ArrowRight] { grid-area: right; }
+  [data-key=ArrowUp] { grid-area: up; } [data-key=ArrowDown] { grid-area: down; }
+  [data-key=Enter] { grid-area: ok; }
+  .arrow { font-size: 2.2rem; }
+
+  /* portrait: screen on top, controls underneath */
+  #controls { height: clamp(200px, 36dvh, 320px); flex: 0 0 auto; }
+  /* landscape: controls on the sides of the screen */
+  @media (orientation: landscape) {
+    #app { flex-direction: row; }
+    body.touch #controls { display: contents; }
+    #pad-left { order: 0; flex: 0 0 clamp(150px, 26vw, 280px); }
+    #screen-area { order: 1; }
+    #pad-right { order: 2; flex: 0 0 clamp(150px, 26vw, 280px); }
+    body:not(.touch) .keypad-part { display: none; }
+    .keypad-part { padding: 8px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="screen-area">
+    <canvas id="display" tabindex="0" style="display:none"></canvas>
+    <div id="loading">Loading Bounce Tales...</div>
+    <button id="fs" aria-label="Toggle full screen">&#x26F6;</button>
+  </div>
+  <div id="controls">
+    <div id="pad-left" class="keypad-part">
+      <button class="key soft" data-key="F1">SELECT</button>
+      <button class="key arrow" data-key="ArrowLeft" aria-label="Left">&#9664;</button>
+      <button class="key arrow" data-key="ArrowRight" aria-label="Right">&#9654;</button>
+    </div>
+    <div id="pad-right" class="keypad-part">
+      <button class="key soft" data-key="F2">BACK</button>
+      <button class="key" data-key="Escape">MENU</button>
+      <button class="key arrow jump" data-key="ArrowUp" aria-label="Jump">&#9650;<small>JUMP</small></button>
+      <button class="key ok" data-key="Enter">OK</button>
+      <button class="key arrow" data-key="ArrowDown" aria-label="Down">&#9660;</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // show on-screen controls on touch devices (or with ?controls=1)
+  (function () {
+    var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 ||
+                matchMedia('(pointer:coarse)').matches || /[?&]controls=1/.test(location.search);
+    if (touch) document.body.classList.add('touch');
+    document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    var fs = document.getElementById('fs'), root = document.documentElement;
+    if (root.requestFullscreen || root.webkitRequestFullscreen) {
+      fs.classList.add('supported');
+      fs.addEventListener('click', function () {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        } else {
+          (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+        }
+      });
+    }
+  })();
+</script>
+<script src="https://cjrtnc.leaningtech.com/20260317_2978/loader.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
